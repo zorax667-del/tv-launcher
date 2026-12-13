@@ -1,7 +1,6 @@
 package com.example.tvlauncher
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
@@ -69,7 +68,7 @@ class MainActivity : Activity() {
 
     private fun launch(item: AppItem) {
         try { startActivity(item.intent) }
-        catch (e: ActivityNotFoundException) {
+        catch (e: Exception) {
             Toast.makeText(this, "Impossible d'ouvrir ${item.label}", Toast.LENGTH_SHORT).show()
         }
     }
@@ -97,11 +96,14 @@ class MainActivity : Activity() {
 
         return results
             .filter { it.activityInfo.packageName != packageName }
-            .map { ri ->
+            .distinctBy { it.activityInfo.packageName }
+            .mapNotNull { ri ->
                 val pkg = ri.activityInfo.packageName
-                val launch = Intent(Intent.ACTION_MAIN)
-                    .setClassName(pkg, ri.activityInfo.name)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // On demande à Android le bon point d'entrée de chaque appli (version TV d'abord)
+                val launch = (pm.getLeanbackLaunchIntentForPackage(pkg)
+                    ?: pm.getLaunchIntentForPackage(pkg))
+                    ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ?: return@mapNotNull null
                 AppItem(ri.loadLabel(pm).toString(), pkg, ri.activityInfo.loadBanner(pm) ?: ri.loadIcon(pm), launch)
             }
             .sortedBy { it.label.lowercase() }
